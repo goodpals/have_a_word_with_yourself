@@ -1,0 +1,18 @@
+{
+    "name": "have_a_word_with_yourself",
+    "short_name": "have_a_word_with_yourself",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0175C2",
+    "theme_color": "#0175C2",
+    "description": "A website for telling someone they are a silly billy",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><style>text{fill:%23000}@media(prefers-color-scheme:dark){text{fill:%23fff}}</style><text x='50' y='56' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='bold' font-size='78'>:(</text></svg>",
+            "sizes": "any",
+            "type": "image/svg+xml"
+        }
+    ]
+}
