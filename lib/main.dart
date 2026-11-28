@@ -38,7 +38,9 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
   static final Uri _inspoUri = Uri.parse(
     'https://youtu.be/Iiaf92Yojuc?si=wYdhbQXohCJjnWyx&t=465',
   );
-  static final Uri _srcUri = Uri.parse('https://github.com');
+  static final Uri _srcUri = Uri.parse(
+    'https://github.com/goodpals/have_a_word_with_yourself',
+  );
 
   CameraController? _controller;
   bool _isLoading = false;
