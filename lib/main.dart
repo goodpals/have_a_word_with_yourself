@@ -293,7 +293,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
               crossAxisAlignment: .start,
               children: [
                 const Text(
-                  "This is a little site you can send to people you think should have a little word with themselves before they chat shit on the internet.\n\nIt doesn't record you or do anything at all, check the source code below if you don't believe me\n\nThat said you should not be so trusting, probably dont share yr camera like this again if it isn't a verified app ok",
+                  "This is a little site you can send to people you think should have a little word with themselves before they chat shit on the internet.\n\nIt doesn't do anything with the video, it's basically a digital mirror, check the source code below if you don't believe me\n\nThat said you should not be so trusting, probably dont share yr camera like this again if it isn't a verified app ok",
                 ),
                 const SizedBox(height: 16),
                 Text.rich(
@@ -315,6 +315,8 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                const Text("v 1.1"),
               ],
             ),
           ),
