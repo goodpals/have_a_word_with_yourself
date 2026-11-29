@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'web_camera.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
@@ -43,6 +45,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
   );
 
   CameraController? _controller;
+  WebCameraController? _webController;
   bool _isLoading = false;
   bool _showWithoutCamera = false;
   String? _statusMessage;
@@ -58,8 +61,12 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
   @override
   void dispose() {
     _controller?.dispose();
+    _webController?.dispose();
     super.dispose();
   }
+
+  bool _isNarrowScreen(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 600;
 
   BoxConstraints? _dialogConstraints(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -73,45 +80,57 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
     final shouldProceed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        constraints: _dialogConstraints(context),
-        backgroundColor: _ultramarine,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: _brightYellow, width: 3),
-        ),
-        title: const Text(
-          'Camera Permission',
-          style: TextStyle(
-            color: _brightYellow,
-            fontSize: 28,
-            fontWeight: .bold,
+      builder: (context) {
+        final isNarrow = _isNarrowScreen(context);
+        final titleSize = isNarrow ? 22.0 : 28.0;
+        final bodySize = isNarrow ? 16.0 : 20.0;
+        final buttonSize = isNarrow ? 15.0 : 18.0;
+
+        return AlertDialog(
+          scrollable: true,
+          constraints: _dialogConstraints(context),
+          backgroundColor: _ultramarine,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: _brightYellow, width: 3),
           ),
-        ),
-        content: const Text(
-          "Can we use your camera to show your video feed? We won't hack your phone promise xoxo",
-          style: TextStyle(color: Colors.white, fontSize: 20, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            style: TextButton.styleFrom(
-              foregroundColor: _brightYellow,
-              textStyle: const TextStyle(fontSize: 18),
+          title: Text(
+            'Camera Permission',
+            style: TextStyle(
+              color: _brightYellow,
+              fontSize: titleSize,
+              fontWeight: .bold,
             ),
-            child: const Text('No thanks'),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: _brightYellow,
-              foregroundColor: _ultramarine,
-              textStyle: const TextStyle(fontSize: 18, fontWeight: .bold),
+          content: Text(
+            "Can we use your camera to show your video feed? We won't hack your phone promise xoxo",
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: bodySize,
+              height: 1.4,
             ),
-            child: const Text('Allow'),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              style: TextButton.styleFrom(
+                foregroundColor: _brightYellow,
+                textStyle: TextStyle(fontSize: buttonSize),
+              ),
+              child: const Text('No thanks'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: _brightYellow,
+                foregroundColor: _ultramarine,
+                textStyle: TextStyle(fontSize: buttonSize, fontWeight: .bold),
+              ),
+              child: const Text('Allow'),
+            ),
+          ],
+        );
+      },
     );
 
     if (!mounted) return;
@@ -133,6 +152,23 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
     });
 
     try {
+      if (kIsWeb) {
+        final webController = WebCameraController();
+        await webController.initialize();
+
+        if (!mounted) {
+          webController.dispose();
+          return;
+        }
+
+        _webController?.dispose();
+        setState(() {
+          _webController = webController;
+          _isLoading = false;
+        });
+        return;
+      }
+
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         if (!mounted) return;
@@ -168,6 +204,12 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
         _controller = controller;
         _isLoading = false;
       });
+    } on WebCameraDeniedException {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _showWithoutCamera = true;
+      });
     } on CameraException catch (e) {
       if (!mounted) return;
       if (e.code.contains('AccessDenied')) {
@@ -201,7 +243,7 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
     }
   }
 
-  WidgetSpan _inlineLink(String label, Uri uri) {
+  WidgetSpan _inlineLink(String label, Uri uri, double fontSize) {
     return WidgetSpan(
       alignment: .baseline,
       baseline: .alphabetic,
@@ -211,9 +253,9 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
           onTap: () => _openUrl(uri),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: _brightYellow,
-              fontSize: 20,
+              fontSize: fontSize,
               fontWeight: .bold,
               decoration: .underline,
               decorationColor: _brightYellow,
@@ -227,61 +269,68 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
   Future<void> _showInfoModal() async {
     await showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        constraints: _dialogConstraints(context),
-        backgroundColor: _ultramarine,
-        shape: RoundedRectangleBorder(
-          borderRadius: .circular(20),
-          side: const BorderSide(color: _brightYellow, width: 3),
-        ),
-        content: DefaultTextStyle(
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            height: 1.45,
+      builder: (context) {
+        final isNarrow = _isNarrowScreen(context);
+        final bodySize = isNarrow ? 16.0 : 20.0;
+        final buttonSize = isNarrow ? 15.0 : 18.0;
+
+        return AlertDialog(
+          scrollable: true,
+          constraints: _dialogConstraints(context),
+          backgroundColor: _ultramarine,
+          shape: RoundedRectangleBorder(
+            borderRadius: .circular(20),
+            side: const BorderSide(color: _brightYellow, width: 3),
           ),
-          child: Column(
-            mainAxisSize: .min,
-            crossAxisAlignment: .start,
-            children: [
-              const Text(
-                "This is a little site you can send to people you think should have a little word with themselves before they chat shit on the internet.\n\nIt doesn't record you or do anything at all, check the source code below if you don't believe me\n\nThat said you should not be so trusting, probably dont share yr camera like this again if it isn't a verified app ok",
-              ),
-              const SizedBox(height: 16),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    const TextSpan(
-                      text: 'Idea by Andrew Maxwell on 8 Out Of 10 Cats ',
-                    ),
-                    _inlineLink('s14e8', _inspoUri),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    const TextSpan(text: 'check the '),
-                    _inlineLink('source code', _srcUri),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: FilledButton.styleFrom(
-              backgroundColor: _brightYellow,
-              foregroundColor: _ultramarine,
-              textStyle: const TextStyle(fontSize: 18, fontWeight: .bold),
+          content: DefaultTextStyle(
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: bodySize,
+              height: 1.45,
             ),
-            child: const Text('Close'),
+            child: Column(
+              mainAxisSize: .min,
+              crossAxisAlignment: .start,
+              children: [
+                const Text(
+                  "This is a little site you can send to people you think should have a little word with themselves before they chat shit on the internet.\n\nIt doesn't record you or do anything at all, check the source code below if you don't believe me\n\nThat said you should not be so trusting, probably dont share yr camera like this again if it isn't a verified app ok",
+                ),
+                const SizedBox(height: 16),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(
+                        text: 'Idea by Andrew Maxwell on 8 Out Of 10 Cats ',
+                      ),
+                      _inlineLink('s14e8', _inspoUri, bodySize),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      const TextSpan(text: 'check the '),
+                      _inlineLink('source code', _srcUri, bodySize),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              style: FilledButton.styleFrom(
+                backgroundColor: _brightYellow,
+                foregroundColor: _ultramarine,
+                textStyle: TextStyle(fontSize: buttonSize, fontWeight: .bold),
+              ),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -314,15 +363,21 @@ class _CameraFeedScreenState extends State<CameraFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    final hasCamera = controller != null && controller.value.isInitialized;
+    final webController = _webController;
+    final hasWebCamera = webController != null && webController.isInitialized;
+    final hasNativeCamera =
+        controller != null && controller.value.isInitialized;
 
-    if (hasCamera || _showWithoutCamera) {
+    if (hasWebCamera || hasNativeCamera || _showWithoutCamera) {
       return Scaffold(
         backgroundColor: Colors.black,
         body: Stack(
           fit: .expand,
           children: [
-            if (hasCamera) _buildFullScreenCameraPreview(controller),
+            if (hasWebCamera)
+              webController.buildView()
+            else if (hasNativeCamera)
+              _buildFullScreenCameraPreview(controller),
             const Center(
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 24),
