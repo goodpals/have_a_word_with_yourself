@@ -17,18 +17,22 @@ class WebCameraController {
 
   bool get isInitialized => _viewType != null && _stream != null;
 
-  String? _domExceptionName(Object error) {
+  bool _isPermissionDenied(Object error) {
     if (error.isA<web.DOMException>()) {
-      return (error as web.DOMException).name;
+      final name = (error as web.DOMException).name;
+      if (name == 'NotAllowedError' || name == 'PermissionDeniedError') {
+        return true;
+      }
     }
-    return null;
+    final text = error.toString();
+    return text.contains('NotAllowedError') ||
+        text.contains('PermissionDeniedError');
   }
 
   Future<void> initialize() async {
     final mediaDevices = web.window.navigator.mediaDevices;
 
     web.MediaStream stream;
-
     try {
       stream = await mediaDevices
           .getUserMedia(
@@ -39,26 +43,19 @@ class WebCameraController {
           )
           .toDart;
     } catch (e) {
-      final name = _domExceptionName(e);
-      if (name == 'NotAllowedError' || name == 'PermissionDeniedError') {
+      if (_isPermissionDenied(e)) {
         throw const WebCameraDeniedException();
       }
-      if (name == 'OverconstrainedError' || name == 'NotFoundError') {
-        try {
-          stream = await mediaDevices
-              .getUserMedia(
-                web.MediaStreamConstraints(audio: false.toJS, video: true.toJS),
-              )
-              .toDart;
-        } catch (fallbackError) {
-          final fallbackName = _domExceptionName(fallbackError);
-          if (fallbackName == 'NotAllowedError' ||
-              fallbackName == 'PermissionDeniedError') {
-            throw const WebCameraDeniedException();
-          }
-          rethrow;
+      try {
+        stream = await mediaDevices
+            .getUserMedia(
+              web.MediaStreamConstraints(audio: false.toJS, video: true.toJS),
+            )
+            .toDart;
+      } catch (fallbackError) {
+        if (_isPermissionDenied(fallbackError)) {
+          throw const WebCameraDeniedException();
         }
-      } else {
         rethrow;
       }
     }
@@ -67,20 +64,27 @@ class WebCameraController {
       ..autoplay = true
       ..muted = true
       ..playsInline = true
+      ..setAttribute('autoplay', '')
+      ..setAttribute('muted', '')
+      ..setAttribute('playsinline', '')
       ..srcObject = stream
       ..style.width = '100%'
       ..style.height = '100%'
       ..style.objectFit = 'cover'
       ..style.pointerEvents = 'none';
 
-    final viewType = 'web-camera-feed-${_nextId++}';
-    ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) => video);
+    final container = web.HTMLDivElement()
+      ..style.width = '100%'
+      ..style.height = '100%'
+      ..style.overflow = 'hidden'
+      ..style.pointerEvents = 'none'
+      ..append(video);
 
-    try {
-      await video.play().toDart;
-    } catch (_) {
-      // Autoplay may already be active once attached to the DOM.
-    }
+    final viewType = 'web-camera-feed-${_nextId++}';
+    ui_web.platformViewRegistry.registerViewFactory(
+      viewType,
+      (int _) => container,
+    );
 
     _stream = stream;
     _video = video;
@@ -89,7 +93,14 @@ class WebCameraController {
 
   Widget buildView() {
     return SizedBox.expand(
-      child: IgnorePointer(child: HtmlElementView(viewType: _viewType!)),
+      child: IgnorePointer(
+        child: HtmlElementView(
+          viewType: _viewType!,
+          onPlatformViewCreated: (_) {
+            _video?.play().toDart.catchError((_) => null);
+          },
+        ),
+      ),
     );
   }
 
